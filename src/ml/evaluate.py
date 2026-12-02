@@ -10,6 +10,7 @@ labels = {
     "pokemon-legends-za": "pokemon",
     "the-last-of-us-part-one": "tlou",
     "zelda-botw": "zelda",
+    "plague_tale_requiem": "plague_tale_requiem"
 }
 
 def main():

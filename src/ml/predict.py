@@ -11,9 +11,14 @@ def main():
         if not image_path.is_file() or image_path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
             continue
 
-        vector=encode_image(image_path)
-        prediction =  classifier.predict([vector])[0]
-        print(f"{image_path.name}: {prediction}")
+        vector = encode_image(image_path)
+        probabilities = classifier.predict_proba([vector])[0]
+        best_index = probabilities.argmax()
+
+        prediction = classifier.classes_[best_index]
+        probability = probabilities[best_index]
+
+        print(f"{image_path.name}: {prediction} ({probability:.1%})")
 
 if __name__ == '__main__':
     main()
