@@ -20,6 +20,8 @@ def open_image(picture):
 def scan_images(input_dir: Path):
     scanned_images={}
     for file in input_dir.rglob("*"):
+        if file.is_symlink():
+            continue
         if file.is_file() and file.suffix.lower() in { '.jpg', '.png', '.jpeg'}:
             relative_path = file.relative_to(input_dir).as_posix()
             picture_info=open_image(file)

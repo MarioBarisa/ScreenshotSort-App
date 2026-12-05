@@ -1,6 +1,7 @@
 from pathlib import Path
 import joblib
 from encoder import encode_image
+import time
 
 labels = {
     "cyberpunk-2077": "cyberpunk",
@@ -46,4 +47,7 @@ def main():
         print("*"*4," Perfectly trained! :) ", "*"*4)
 
 if __name__ == '__main__':
+    t1=time.perf_counter()
     main()
+    t2=time.perf_counter()
+    print(f"Time taken: {t2 - t1:.2f}s")

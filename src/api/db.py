@@ -2,8 +2,6 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from torch.compiler.config import job_id
-
 DB_PATH=Path(__file__).resolve().with_name("screenshotsort.db")
 
 

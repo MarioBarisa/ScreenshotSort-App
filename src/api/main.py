@@ -1,8 +1,19 @@
+import sys
+from pathlib import Path
+
 from fastapi import  FastAPI, HTTPException
 from contextlib import asynccontextmanager
 from pydantic import BaseModel, Field
-from db import create_job, get_job, init_db
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from api.db import create_job, get_job, init_db
+from scanner.scanner import scan_images
+
+# 🌐 Server at http://127.0.0.1:8000
+# Svagger Documentation at http://127.0.0.1:8000/docs
+
+INPUT_ROOT = (Path(__file__).resolve().parents[2]/"input").resolve()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -18,9 +29,28 @@ class JobCreate(BaseModel):
 def health():
     return {"status": "ok"}
 
-@app.post("/jobs", status_code=200)
+@app.post("/jobs", status_code=201)
 def post_job(body: JobCreate):
-    return {"id": create_job(body.source_folder)}
+    source = Path(body.source_folder)
+    if source.is_absolute():
+        raise HTTPException(status_code=400, detail="Use a relative folder path")
+    try:
+        folder = (INPUT_ROOT / source).resolve()
+        relative_folder = folder.relative_to(INPUT_ROOT)
+    except (OSError, RuntimeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid folder path") from None
+
+    if not folder.is_dir():
+        raise HTTPException(status_code=404, detail="Folder not found")
+
+    images = scan_images(folder)
+    job_id = create_job(relative_folder.as_posix())
+
+    return {
+        "id": job_id,
+        "total": len(images),
+        "scan_errors": sum("error" in info for info in images.values())
+    }
 
 @app.get("/jobs/{job_id}")
 def read_job(job_id: int):
