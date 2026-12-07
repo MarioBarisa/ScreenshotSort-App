@@ -1,13 +1,14 @@
+import sqlite3
 import sys
 from pathlib import Path
 
 from fastapi import  FastAPI, HTTPException
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.db import create_job, get_job, init_db
+from api.db import create_job, get_job, init_db, DB_PATH
 from scanner.scanner import scan_images
 
 # 🌐 Server at http://127.0.0.1:8000
@@ -60,3 +61,11 @@ def read_job(job_id: int):
         raise  HTTPException(status_code=404, detail="Job not found")
     else:
         return job
+
+@app.get("/jobs/{job_id}/images")
+def send_images(job_id: int):
+    with closing (sqlite3.connect(DB_PATH)) as conn:
+        images = conn.execute(
+        "SELECT * FROM job_images WHERE job_id=?",(job_id,),).fetchall()
+        return images
+
