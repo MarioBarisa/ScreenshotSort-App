@@ -12,6 +12,7 @@ from scanner.scanner import scan_images
 
 # 🌐 Server at http://127.0.0.1:8000
 # Svagger Documentation at http://127.0.0.1:8000/docs
+#to start be in /api and run uvicorn main:app --reload
 
 INPUT_ROOT = (Path(__file__).resolve().parents[2]/"input").resolve()
 
@@ -44,7 +45,7 @@ def post_job(body: JobCreate):
         raise HTTPException(status_code=404, detail="Folder not found")
 
     images = scan_images(folder)
-    job_id = create_job(relative_folder.as_posix())
+    job_id = create_job(relative_folder.as_posix(), images)
 
     return {
         "id": job_id,

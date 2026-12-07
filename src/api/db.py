@@ -15,14 +15,40 @@ def init_db():
                     )
                 """)
         print("DB initialised.")
+
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS job_images(
+        job_id INTEGER NOT NULL REFERENCES jobs(id),
+            image_id TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            status TEXT NOT NULL,
+            error TEXT,
+            PRIMARY KEY(job_id, image_id))
+                     """)
         conn.commit()
 
-def create_job(source_folder: str):
+def create_job(source_folder: str, images: dict):
     with closing(sqlite3.connect(DB_PATH)) as conn:
-        cursor =conn.execute("INSERT INTO jobs  (source_folder) VALUES (?)",
-                             (source_folder,),)
+        conn.execute("PRAGMA foreign_keys=ON")
+        cursor=conn.execute("INSERT INTO jobs(source_folder) VALUES (?)",
+                            (source_folder,),)
+        job_id=cursor.lastrowid
+
+        rows=[]
+        for relative_path, info in images.items():
+            error=info.get("error")
+            status= "scan_error" if error is not None else "pending"
+            rows.append((job_id, info["id"], relative_path, status, error))  #job info
+        conn.executemany(
+            """
+            INSERT INTO job_images (job_id, image_id, relative_path, status, error)
+            VALUES(?,?,?,?,?)""",
+            rows,
+        )
+
         conn.commit()
-        return cursor.lastrowid
+
+    return job_id
 
 def get_job(job_id: int):
     with closing(sqlite3.connect(DB_PATH)) as conn:
