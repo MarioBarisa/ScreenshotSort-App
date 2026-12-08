@@ -2,11 +2,19 @@ import sqlite3
 import sys
 from pathlib import Path
 
+SRC_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SRC_DIR / "ml"))
+sys.path.insert(0, str(SRC_DIR))
+
+import joblib
 from fastapi import  FastAPI, HTTPException
 from contextlib import asynccontextmanager, closing
 from pydantic import BaseModel, Field
+from ml.predict import predict_image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+classifier = joblib.load(SRC_DIR / "ml" / "classifier.joblib")
+
+
 
 from api.db import create_job, get_job, init_db, DB_PATH
 from scanner.scanner import scan_images
@@ -64,8 +72,28 @@ def read_job(job_id: int):
 
 @app.get("/jobs/{job_id}/images")
 def send_images(job_id: int):
+    job = get_job(job_id)
+    if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
     with closing (sqlite3.connect(DB_PATH)) as conn:
+        conn.row_factory =sqlite3.Row
         images = conn.execute(
-        "SELECT * FROM job_images WHERE job_id=?",(job_id,),).fetchall()
-        return images
+        "SELECT * FROM job_images WHERE job_id=? AND status='pending'",(job_id,),).fetchall()
+
+        for image in images:
+            image_path = INPUT_ROOT / job["source_folder"]/image["relative_path"]
+            game, probability = predict_image(image_path, classifier)
+            conn.execute(""" UPDATE job_images
+                             SET prediction         = ?,
+                                 prediction_percent = ?,
+                                 status             = 'completed'
+                             WHERE job_id = ?
+                             AND image_id = ?
+                         """, (game, f"{round(probability*100,2)}%", job_id, image["image_id"]),)
+            conn.commit()
+
+        images = conn.execute(
+            "SELECT * FROM job_images WHERE job_id=?", (job_id,), ).fetchall()
+
+        return [dict(image) for image in images]
 

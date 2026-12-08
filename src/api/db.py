@@ -23,6 +23,8 @@ def init_db():
             relative_path TEXT NOT NULL,
             status TEXT NOT NULL,
             error TEXT,
+            prediction TEXT,
+            prediction_percent TEXT,
             PRIMARY KEY(job_id, image_id))
                      """)
         conn.commit()

@@ -2,6 +2,17 @@ from pathlib import Path
 import joblib
 from encoder import encode_image
 
+
+def predict_image(image_path, classifier):
+    vector = encode_image(image_path)
+    probabilities = classifier.predict_proba([vector])[0]
+    best_index = probabilities.argmax()
+
+    prediction=str(classifier.classes_[best_index])
+    probability = float(probabilities[best_index])
+
+    return prediction, probability
+
 def main():
     directory = Path(__file__).resolve().parent
     classifier = joblib.load(directory/"classifier.joblib")
