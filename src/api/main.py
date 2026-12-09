@@ -25,6 +25,59 @@ from scanner.scanner import scan_images
 
 INPUT_ROOT = (Path(__file__).resolve().parents[2]/"input").resolve()
 
+def process_job(job_id: int):
+    job = get_job(job_id)
+
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.row_factory = sqlite3.Row
+
+        images = conn.execute(
+            """
+            SELECT *
+            FROM job_images
+            WHERE job_id = ? AND status = 'pending'
+            """,
+            (job_id,),
+        ).fetchall()
+
+        for image in images:
+            image_path = INPUT_ROOT / job["source_folder"] / image["relative_path"]
+
+            try:
+                game, probability = predict_image(image_path, classifier)
+
+                conn.execute(
+                    """
+                    UPDATE job_images
+                    SET prediction = ?,
+                        prediction_percent = ?,
+                        status = 'completed',
+                        error = NULL
+                    WHERE job_id = ? AND image_id = ?
+                    """,
+                    (
+                        game,
+                        f"{probability * 100:.2f}%",
+                        job_id,
+                        image["image_id"],
+                    ),
+                )
+            except (OSError, ValueError) as exc:
+                conn.execute(
+                    """
+                    UPDATE job_images
+                    SET status = 'error', error = ?
+                    WHERE job_id = ? AND image_id = ?
+                    """,
+                    (str(exc), job_id, image["image_id"]),
+                )
+
+            conn.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -78,22 +131,16 @@ def send_images(job_id: int):
     with closing (sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory =sqlite3.Row
         images = conn.execute(
-        "SELECT * FROM job_images WHERE job_id=? AND status='pending'",(job_id,),).fetchall()
-
-        for image in images:
-            image_path = INPUT_ROOT / job["source_folder"]/image["relative_path"]
-            game, probability = predict_image(image_path, classifier)
-            conn.execute(""" UPDATE job_images
-                             SET prediction         = ?,
-                                 prediction_percent = ?,
-                                 status             = 'completed'
-                             WHERE job_id = ?
-                             AND image_id = ?
-                         """, (game, f"{round(probability*100,2)}%", job_id, image["image_id"]),)
-            conn.commit()
-
-        images = conn.execute(
-            "SELECT * FROM job_images WHERE job_id=?", (job_id,), ).fetchall()
-
+        "SELECT * FROM job_images WHERE job_id=? AND status='completed'",(job_id,),).fetchall()
         return [dict(image) for image in images]
+
+@app.post("/jobs/{job_id}/process")
+def start_job_processing(job_id: int):
+    process_job(job_id)
+
+    with closing (sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("""UPDATE jobs SET status=? WHERE id=?""", ('completed', job_id))
+        conn.commit()
+
+    return {"message": "Processing finished", "job_id": job_id}
 
