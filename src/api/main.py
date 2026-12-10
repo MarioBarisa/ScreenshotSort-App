@@ -131,16 +131,59 @@ def send_images(job_id: int):
     with closing (sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory =sqlite3.Row
         images = conn.execute(
-        "SELECT * FROM job_images WHERE job_id=? AND status='completed'",(job_id,),).fetchall()
+        "SELECT * FROM job_images WHERE job_id=?",(job_id,),).fetchall()
         return [dict(image) for image in images]
 
 @app.post("/jobs/{job_id}/process")
 def start_job_processing(job_id: int):
-    process_job(job_id)
+    if get_job(job_id) is None:
+        raise HTTPException(status_code=404, detail="Job not found")
 
-    with closing (sqlite3.connect(DB_PATH)) as conn:
-        conn.execute("""UPDATE jobs SET status=? WHERE id=?""", ('completed', job_id))
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        cursor = conn.execute(
+            """
+            UPDATE jobs
+            SET status = 'processing'
+            WHERE id = ? AND status = 'pending'
+            """,
+            (job_id,),
+        )
         conn.commit()
 
-    return {"message": "Processing finished", "job_id": job_id}
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=409,
+                detail="Job has already been started",
+            )
+
+    try:
+        process_job(job_id)
+    except Exception:
+        with closing(sqlite3.connect(DB_PATH)) as conn:
+            conn.execute(
+                "UPDATE jobs SET status = 'error' WHERE id = ?",
+                (job_id,),
+            )
+            conn.commit()
+        raise
+
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        error_count = conn.execute(
+            """
+            SELECT COUNT(*)
+            FROM job_images
+            WHERE job_id = ? AND status IN ('error', 'scan_error')
+            """,
+            (job_id,),
+        ).fetchone()[0]
+
+        status = "completed_with_errors" if error_count else "completed"
+
+        conn.execute(
+            "UPDATE jobs SET status = ? WHERE id = ?",
+            (status, job_id),
+        )
+        conn.commit()
+
+    return {"job_id": job_id, "status": status}
 

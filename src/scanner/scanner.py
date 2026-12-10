@@ -35,7 +35,7 @@ def scan_images(input_dir: Path):
 
 def export_images(input_dir: Path, output_dir: Path, report):
     for rel_path, info in report.items():
-        if "error" in report:
+        if "error" in info:
             continue
         else:
             source = input_dir / rel_path
